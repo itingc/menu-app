@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Menu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .dish-card { transition: transform 0.2s; }
+        .dish-card:hover { transform: translateY(-5px); }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen font-sans">
+    <div class="max-w-md mx-auto p-4 sm:max-w-4xl">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">What's on the Menu?</h1>
+
+        <!-- Search and Filter -->
+        <div class="mb-6 flex gap-2">
+            <input type="text" id="searchInput" placeholder="Search dishes (e.g., soup)..." class="w-full p-3 rounded-lg shadow-sm border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button onclick="fetchDishes()" class="bg-blue-600 text-white px-4 py-3 rounded-lg shadow hover:bg-blue-700">Search</button>
+        </div>
+
+        <!-- Add New Dish Form Toggle -->
+        <div class="mb-6">
+            <button onclick="document.getElementById('addForm').classList.toggle('hidden')" class="w-full bg-green-500 text-white px-4 py-2 rounded-lg shadow hover:bg-green-600 font-semibold">
+                + Add New Dish
+            </button>
+            <div id="addForm" class="hidden mt-4 bg-white p-4 rounded-lg shadow">
+                <input type="text" id="newName" placeholder="Dish Name" class="w-full mb-3 p-2 border rounded">
+                <input type="text" id="newImage" placeholder="Image URL" class="w-full mb-3 p-2 border rounded">
+                <input type="text" id="newTags" placeholder="Tags (comma separated)" class="w-full mb-3 p-2 border rounded">
+                <input type="text" id="newUrl" placeholder="Recipe Link (optional)" class="w-full mb-3 p-2 border rounded">
+                <label class="flex items-center space-x-2 mb-4">
+                    <input type="checkbox" id="newToTry" class="w-5 h-5 text-blue-600">
+                    <span>New To Try</span>
+                </label>
+                <button onclick="addDish()" class="w-full bg-blue-600 text-white px-4 py-2 rounded shadow hover:bg-blue-700">Save Dish</button>
+            </div>
+        </div>
+
+        <!-- Dishes Grid -->
+        <div id="dishesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Dish cards will be injected here -->
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api/dishes';
+
+        async function fetchDishes() {
+            const search = document.getElementById('searchInput').value;
+            let url = API_URL;
+            if (search) url += `?search=${search}`;
+
+            try {
+                const response = await fetch(url);
+                const dishes = await response.json();
+                renderDishes(dishes);
+            } catch (error) {
+                console.error('Error fetching dishes:', error);
+                document.getElementById('dishesGrid').innerHTML = '<p class="text-red-500">Could not load dishes. Make sure backend is running.</p>';
+            }
+        }
+
+        function renderDishes(dishes) {
+            const grid = document.getElementById('dishesGrid');
+            grid.innerHTML = '';
+
+            dishes.forEach(dish => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-xl shadow-md overflow-hidden dish-card flex flex-col';
+
+                const imageUrl = dish.imageUrl || 'https://via.placeholder.com/300x200?text=No+Image';
+                const tagsHtml = (dish.tags || []).map(tag => `<span class="bg-gray-200 text-gray-700 px-2 py-1 rounded-full text-xs">${tag}</span>`).join(' ');
+
+                card.innerHTML = `
+                    <img src="${imageUrl}" alt="${dish.name}" class="w-full h-48 object-cover">
+                    <div class="p-4 flex-grow flex flex-col">
+                        <div class="flex justify-between items-start mb-2">
+                            <h3 class="text-xl font-bold">${dish.name}</h3>
+                            <button onclick="toggleFavorite('${dish._id}', ${dish.isFavorite})" class="text-2xl focus:outline-none">
+                                ${dish.isFavorite ? '❤️' : '🤍'}
+                            </button>
+                        </div>
+                        <div class="mb-3 flex flex-wrap gap-1">${tagsHtml}</div>
+                        ${dish.externalUrl ? `<a href="${dish.externalUrl}" target="_blank" class="text-blue-500 text-sm mb-3 hover:underline">Recipe Link</a>` : ''}
+
+                        <div class="mt-auto pt-3 border-t">
+                            <label class="flex items-center space-x-2">
+                                <input type="checkbox" ${dish.isNewToTry ? 'checked' : ''} onchange="toggleNewToTry('${dish._id}', this.checked)" class="w-5 h-5 text-blue-600 rounded">
+                                <span class="text-sm text-gray-700">New To Try</span>
+                            </label>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        async function addDish() {
+            const name = document.getElementById('newName').value;
+            const imageUrl = document.getElementById('newImage').value;
+            const tags = document.getElementById('newTags').value.split(',').map(t => t.trim()).filter(t => t);
+            const externalUrl = document.getElementById('newUrl').value;
+            const isNewToTry = document.getElementById('newToTry').checked;
+
+            if (!name) return alert('Name is required');
+
+            await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, imageUrl, tags, externalUrl, isNewToTry })
+            });
+
+            document.getElementById('addForm').classList.add('hidden');
+            document.getElementById('newName').value = '';
+            document.getElementById('newImage').value = '';
+            document.getElementById('newTags').value = '';
+            document.getElementById('newUrl').value = '';
+            document.getElementById('newToTry').checked = false;
+
+            fetchDishes();
+        }
+
+        async function toggleFavorite(id, currentStatus) {
+            await fetch(`${API_URL}/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isFavorite: !currentStatus })
+            });
+            fetchDishes();
+        }
+
+        async function toggleNewToTry(id, newStatus) {
+            await fetch(`${API_URL}/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isNewToTry: newStatus })
+            });
+        }
+
+        // Initial load
+        fetchDishes();
+    </script>
+</body>
+</html>
